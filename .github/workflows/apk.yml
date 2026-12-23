@@ -1,0 +1,38 @@
+name: apk
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      # este repositorio (rato): so os arquivos da atualizacao
+      - uses: actions/checkout@v4
+
+      # projeto completo, baixado do repositorio ratovr
+      - uses: actions/checkout@v4
+        with:
+          repository: ratao21936/ratovr
+          path: base
+
+      # copia os arquivos do rato por cima do projeto completo
+      - run: cp -rv android/. base/android/
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+
+      # tenta manter a mesma assinatura entre builds
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ratovr-debug-keystore
+
+      - run: gradle -p base/android assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RatoVR-apk
+          path: base/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
