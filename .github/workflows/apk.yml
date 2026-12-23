@@ -1,0 +1,54 @@
+name: apk
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      # acha a pasta do projeto Gradle (android/ ou a raiz)
+      - name: Localizar projeto
+        id: proj
+        run: |
+          for d in android .; do
+            if [ -f "$d/settings.gradle" ] || [ -f "$d/settings.gradle.kts" ]; then
+              echo "dir=$d" >> "$GITHUB_OUTPUT"
+              if [ -f "$d/gradlew" ] && [ -f "$d/gradle/wrapper/gradle-wrapper.jar" ]; then
+                echo "wrapper=true" >> "$GITHUB_OUTPUT"
+              fi
+              exit 0
+            fi
+          done
+          echo "::error::Nao achei settings.gradle em android/ nem na raiz do repositorio"
+          exit 1
+
+      # sem gradlew no repositorio: instala o Gradle
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.proj.outputs.wrapper == 'true' && 'wrapper' || '8.13' }}
+
+      # mantem a mesma assinatura entre builds, pra atualizar o APK sem desinstalar
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ratovr-debug-keystore
+
+      - name: Compilar APK
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          if [ "${{ steps.proj.outputs.wrapper }}" = "true" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RatoVR-apk
+          path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
